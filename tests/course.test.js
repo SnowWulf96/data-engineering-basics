@@ -31,6 +31,29 @@ test('bad, stale, or hostile stored progress is filtered', () => {
   assert.deepEqual(readProgress({getItem:()=>{throw Error();}},ids),emptyProgress());
   assert.equal(writeProgress({setItem:()=>{throw Error();}},result),false);
 });
+test('architecture diagrams and custom SQL data stay consistent', () => {
+  const required = ['medallion-architecture','silver-quality-replay','gold-business-marts','star-schema','snowflake-schema','dimension-keys','slowly-changing-dimensions','fact-patterns-measures'];
+  for (const id of required) {
+    const lesson = lessons.find(l=>l.id===id);
+    assert.ok(lesson,`Missing ${id}`);
+    assert.ok(reference.some(r=>r.lesson===id),`Missing reference for ${id}`);
+    assert.ok(lesson.sources.every(([,url])=>url.startsWith('https://')));
+    if (lesson.diagram) {
+      const ids = new Set(lesson.diagram.nodes.map(n=>n.id));
+      for (const link of lesson.diagram.relationships) assert.ok(ids.has(link.from)&&ids.has(link.to));
+    }
+    if (lesson.tables) for (const table of lesson.tables) {
+      assert.ok(lesson.setup.includes(table.name));
+      for (const row of table.rows) assert.equal(row.length,table.columns.length);
+    }
+  }
+});
+test('existing progress survives additional modules', () => {
+  const previous = emptyProgress(); previous.completed=['facts-dimensions','layers','capstone-report']; previous.last='layers';
+  const restored = readProgress({getItem:()=>JSON.stringify(previous)},lessons.map(l=>l.id));
+  assert.deepEqual(restored.completed,previous.completed);
+  assert.equal(restored.last,'layers');
+});
 test('progress round-trips and next lesson handles course completion', () => {
   const memory = new Map();
   const storage = {getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};

@@ -1,4 +1,5 @@
 // Original, vendor-neutral material. All exercises are local models with fictional data.
+import { createArchitectureModules } from './architecture-lessons.js';
 const sqlSetup = `import sqlite3
 connection = sqlite3.connect(":memory:")
 connection.executescript("""
@@ -350,14 +351,18 @@ export const modules=[
   'What should happen when a required publication check fails?',['Publish because the job ran','Delete the source','Preserve the last good result and investigate'],2)
  ])
 ];
+modules.splice(modules.findIndex(module=>module.id==='orchestration'),0,...createArchitectureModules(make));
 export const lessons=modules.flatMap((module,moduleIndex)=>module.lessons.map((item,indexInModule)=>({...item,moduleId:module.id,moduleTitle:module.title,moduleIndex,indexInModule,color:module.color})));
 export const exampleInput={};
 export const adversarialCases = [
  {name:'inner-join-drops-revenue',lesson:'capstone-report',code:lessons.find(l=>l.id==='capstone-report').exercise.solution.replace('LEFT JOIN','JOIN')},
  {name:'inclusive-end-double-counts',lesson:'backfills',code:lessons.find(l=>l.id==='backfills').exercise.solution.replace('start <= d < end','start <= d <= end')},
- {name:'matching-total-hides-bad-rows',lesson:'capstone-gate',code:'def can_publish(rows,expected_total):\n    return sum(r["amount"] for r in rows) == expected_total\n\nprint(can_publish([],0))\n'}
+ {name:'matching-total-hides-bad-rows',lesson:'capstone-gate',code:'def can_publish(rows,expected_total):\n    return sum(r["amount"] for r in rows) == expected_total\n\nprint(can_publish([],0))\n'},
+ {name:'history-end-included-twice',lesson:'slowly-changing-dimensions',code:lessons.find(l=>l.id==='slowly-changing-dimensions').exercise.solution.replace('s.sale_date<h.valid_to','s.sale_date<=h.valid_to')},
+ {name:'snowflake-cartesian-category',lesson:'snowflake-schema',code:lessons.find(l=>l.id==='snowflake-schema').exercise.solution.replace('p.category_key=c.category_key','1=1')},
+ {name:'inventory-summed-over-time',lesson:'fact-patterns-measures',code:'SELECT MAX(snapshot_date), SUM(closing_stock) FROM fact_inventory;'}
 ];
-export const reference=lessons.filter(l=>['grain-keys','formats','sql-filter','sql-group','sql-joins','incremental','idempotency','dependencies','backfills','contracts','freshness','partitions','streaming','governance','capstone-gate'].includes(l.id)).map(l=>({
+export const reference=lessons.filter(l=>['grain-keys','formats','sql-filter','sql-group','sql-joins','incremental','idempotency','dependencies','backfills','contracts','freshness','partitions','streaming','governance','capstone-gate','medallion-architecture','silver-quality-replay','gold-business-marts','star-schema','snowflake-schema','dimension-keys','slowly-changing-dimensions','fact-patterns-measures'].includes(l.id)).map(l=>({
  title:l.title,topic:l.moduleTitle,lesson:l.id,code:l.example,note:l.gotcha,
- ...(l.language==='sql'?{playgroundCode:sqlSetup+`\nquery = ${JSON.stringify(l.example)}\nfor row in connection.execute(query):\n    print(row)\n`}:{})
+ ...(l.language==='sql'?{playgroundCode:(l.setup || sqlSetup)+`\nquery = ${JSON.stringify(l.example)}\nfor row in connection.execute(query):\n    print(row)\n`}:{})
 }));

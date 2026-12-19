@@ -1,5 +1,5 @@
 import * as curriculum from '../curriculum.js';
-const { lessons, exampleInput, adversarialCases = [] } = curriculum;
+const { lessons, exampleInput, adversarialCases = [], reference = [] } = curriculum;
 import { spawnSync } from 'node:child_process';
 
 const harness = `
@@ -52,6 +52,9 @@ print(str(count) + ' execution checks passed (examples, solutions, starters, and
 const payload = lessons.map(l => ({id:l.id, example:l.example, solution:l.exercise.solution, starter:l.exercise.starter, tests:l.exercise.tests, input:l.exercise.input || '', example_input:exampleInput[l.id] || '', setup:l.setup || '', language:l.language || 'python'}));
 for (const item of adversarialCases) {
   payload.push({...payload.find(l => l.id === item.lesson), id:`adversarial:${item.name}`, counterexample:item.code, modes:['counterexample']});
+}
+for (const item of reference) {
+  payload.push({id:`reference:${item.lesson}`,example:item.playgroundCode || item.code,example_input:item.input || '',setup:'',language:'python',modes:['example']});
 }
 if (process.env.PYODIDE_MODULE) {
   const {loadPyodide} = await import(process.env.PYODIDE_MODULE);
