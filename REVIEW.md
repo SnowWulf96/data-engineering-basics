@@ -11,6 +11,8 @@ The course was reviewed for unsafe simplifications as well as runnable correctne
 - The browser runtime packages sqlite3 separately. It is loaded explicitly and its in-memory connections are closed after use.
 - Both courses share the fixes for the skip link, stale worker messages, storage corruption, infinite-loop cancellation, and preserving output when answering quizzes.
 
-All 24 examples and 24 solutions execute under pinned Pyodide 0.27.7, including the actual SQLite module. All 24 unfinished starters are rejected. Node tests cover the learning engine. Native GitHub Actions also checks the Python/SQL curriculum on each push.
+All 24 examples and 24 solutions execute under pinned Pyodide 0.27.7, including the actual SQLite module. All 24 unfinished starters are rejected. Three additional runnable counterexamples are rejected: an inner join that loses paid revenue, an inclusive interval end, and a gate that checks only the total. This makes 75 execution checks. Node tests cover the learning engine. Native GitHub Actions also checks the Python/SQL curriculum on each push.
+
+Live browser verification covered SQL practice output, acceptance of a correct query, preserving output after answering a quiz, and mobile lesson-menu navigation. SQL exercises include readable sample tables with horizontal scrolling on small screens.
 
 Limits: this is a beginner teaching environment, not a deployed data platform. Exercise checks catch the specified mistakes, not every possible incorrect program. Cross-engine SQL behaviour and real cloud performance need separate validation. Progress stays in this browser.

@@ -1,4 +1,5 @@
-import { lessons, exampleInput } from '../curriculum.js';
+import * as curriculum from '../curriculum.js';
+const { lessons, exampleInput, adversarialCases = [] } = curriculum;
 import { spawnSync } from 'node:child_process';
 
 const harness = `
@@ -7,7 +8,7 @@ payload = json.loads(sys.stdin.read())
 failed = []
 count = 0
 for lesson in payload:
-    for mode in ('example', 'solution', 'starter'):
+    for mode in lesson.get('modes', ('example', 'solution', 'starter')):
         code = lesson[mode]
         namespace = {'__name__': '__main__', '__source__': code}
         inputs = iter(lesson['example_input' if mode == 'example' else 'input'].splitlines())
@@ -18,6 +19,7 @@ for lesson in payload:
         old = os.getcwd()
         with tempfile.TemporaryDirectory() as directory:
             os.chdir(directory)
+            stage = 'program'
             try:
                 output = io.StringIO()
                 with contextlib.redirect_stdout(output):
@@ -29,12 +31,13 @@ for lesson in payload:
                     else:
                         exec(compile(code, 'your_code.py', 'exec'), namespace)
                 namespace['__output__'] = output.getvalue()
+                stage = 'check'
                 if mode != 'example':
                     exec(compile(lesson['tests'], 'practice_check.py', 'exec'), namespace)
-                if mode == 'starter':
-                    failed.append(lesson['id'] + ': unfinished starter incorrectly passes')
+                if mode in ('starter', 'counterexample'):
+                    failed.append(lesson['id'] + ': incorrect program unexpectedly passes')
             except BaseException:
-                if mode != 'starter':
+                if mode not in ('starter', 'counterexample') or (mode == 'counterexample' and stage != 'check'):
                     failed.append(lesson['id'] + ' ' + mode + ': ' + traceback.format_exc())
             finally:
                 connection = namespace.get('connection')
@@ -44,9 +47,12 @@ for lesson in payload:
         count += 1
 if failed:
     raise AssertionError('\\n'.join(failed))
-print(str(count) + ' Python checks passed (examples, solutions, and unfinished starters).')
+print(str(count) + ' execution checks passed (examples, solutions, starters, and adversarial counterexamples).')
 `;
 const payload = lessons.map(l => ({id:l.id, example:l.example, solution:l.exercise.solution, starter:l.exercise.starter, tests:l.exercise.tests, input:l.exercise.input || '', example_input:exampleInput[l.id] || '', setup:l.setup || '', language:l.language || 'python'}));
+for (const item of adversarialCases) {
+  payload.push({...payload.find(l => l.id === item.lesson), id:`adversarial:${item.name}`, counterexample:item.code, modes:['counterexample']});
+}
 if (process.env.PYODIDE_MODULE) {
   const {loadPyodide} = await import(process.env.PYODIDE_MODULE);
   const runtime = await loadPyodide({ indexURL: new URL('./',process.env.PYODIDE_MODULE).pathname.replace(/^\/([A-Za-z]:)/,'$1') });

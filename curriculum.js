@@ -8,12 +8,16 @@ CREATE TABLE orders(order_id INTEGER PRIMARY KEY, customer_id INTEGER, amount IN
 INSERT INTO orders VALUES (101,1,20,'paid','2026-01-01'),(102,2,30,'paid','2026-01-01'),(103,1,10,'cancelled','2026-01-02'),(104,3,40,'paid','2026-01-02'),(105,99,5,'paid','2026-01-02');
 """)
 `;
-const sqlData='Sample tables: <code>orders(order_id, customer_id, amount, status, order_date)</code> has (101,1,20,paid,2026-01-01), (102,2,30,paid,2026-01-01), (103,1,10,cancelled,2026-01-02), (104,3,40,paid,2026-01-02), (105,99,5,paid,2026-01-02). <code>customers(customer_id,name,region)</code> has (1,Sam,North), (2,Alex,South), (3,Jo,North). Customer 99 is intentionally missing. Amounts are whole currency units.';
+const sqlData='Inspect the sample tables below before writing your query. Customer 99 is intentionally missing from the customers table. Amounts are whole currency units. Every run starts with the same fresh sample data.';
+const sqlTables = [
+ {name:'orders',columns:['order_id','customer_id','amount','status','order_date'],rows:[[101,1,20,'paid','2026-01-01'],[102,2,30,'paid','2026-01-01'],[103,1,10,'cancelled','2026-01-02'],[104,3,40,'paid','2026-01-02'],[105,99,5,'paid','2026-01-02']]},
+ {name:'customers',columns:['customer_id','name','region'],rows:[[1,'Sam','North'],[2,'Alex','South'],[3,'Jo','North']]}
+];
 function make(id,title,paragraphs,analogy,takeaways,gotcha,example,prompt,starter,solution,tests,hints,question,options,correct=0,language='python') {
  return {id,title,minutes:10,intro:takeaways[0],paragraphs:language==='sql'?[...paragraphs,sqlData]:paragraphs,analogy,takeaways,gotcha,example,
   steps:language==='sql'?['Inspect the documented sample tables, including the missing customer.','Run the query and inspect the columns and rows.','Change a filter or grouping and compare the new result.']:['Read the input and decide what one record means.','Run the example and inspect the output.','Change a value and explain why the result changes.'],
   exercise:{prompt,starter,solution,tests,hints},quiz:{question,options,correct,explanation:options[correct]+'. '+takeaways[0]},
-  language,...(language==='sql'?{setup:sqlSetup}:{})};
+  language,...(language==='sql'?{setup:sqlSetup,tables:sqlTables}:{})};
 }
 const m=(id,title,tagline,color,lessons)=>({id,title,tagline,color,lessons});
 export const modules=[
@@ -348,6 +352,11 @@ export const modules=[
 ];
 export const lessons=modules.flatMap((module,moduleIndex)=>module.lessons.map((item,indexInModule)=>({...item,moduleId:module.id,moduleTitle:module.title,moduleIndex,indexInModule,color:module.color})));
 export const exampleInput={};
+export const adversarialCases = [
+ {name:'inner-join-drops-revenue',lesson:'capstone-report',code:lessons.find(l=>l.id==='capstone-report').exercise.solution.replace('LEFT JOIN','JOIN')},
+ {name:'inclusive-end-double-counts',lesson:'backfills',code:lessons.find(l=>l.id==='backfills').exercise.solution.replace('start <= d < end','start <= d <= end')},
+ {name:'matching-total-hides-bad-rows',lesson:'capstone-gate',code:'def can_publish(rows,expected_total):\n    return sum(r["amount"] for r in rows) == expected_total\n\nprint(can_publish([],0))\n'}
+];
 export const reference=lessons.filter(l=>['grain-keys','formats','sql-filter','sql-group','sql-joins','incremental','idempotency','dependencies','backfills','contracts','freshness','partitions','streaming','governance','capstone-gate'].includes(l.id)).map(l=>({
  title:l.title,topic:l.moduleTitle,lesson:l.id,code:l.example,note:l.gotcha,
  ...(l.language==='sql'?{playgroundCode:sqlSetup+`\nquery = ${JSON.stringify(l.example)}\nfor row in connection.execute(query):\n    print(row)\n`}:{})
