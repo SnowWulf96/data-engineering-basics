@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111210">
+    <meta name="description" content="Learn data engineering basics: sources, SQL, ingestion, modelling, orchestration, quality, streaming, governance, and a hands-on shop pipeline.">
+    <title>Data Engineering Basics — Learn by doing</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="#/" aria-label="Data Engineering Basics home"><span class="brand-mark" aria-hidden="true">de.</span> Data Engineering Basics</a>
+      <nav class="top-nav" aria-label="Main navigation">
+        <a href="#/learn" data-nav="learn">The course</a>
+        <a href="#/playground" data-nav="playground">Playground</a>
+        <a href="#/reference" data-nav="reference">Cheat sheet</a>
+      </nav>
+      <a class="header-progress" href="#/progress" id="header-progress" aria-label="Your progress">0 / 24 complete</a>
+    </header>
+    <div id="storage-notice" class="storage-notice" role="status" hidden>Browser storage is unavailable. You can learn and run code, but progress will only last for this visit.</div>
+    <div id="app"></div>
+    <div id="announcement" class="sr-only" aria-live="polite"></div>
+    <dialog id="reset-dialog" aria-labelledby="reset-title">
+      <form method="dialog">
+        <p class="eyebrow">Start fresh</p>
+        <h2 id="reset-title">Reset your learning progress?</h2>
+        <p>This clears completed lessons, quiz answers, and saved code on this browser. Download any code you want to keep first.</p>
+        <div class="button-row"><button class="button" value="cancel">Keep my progress</button><button class="button danger" id="confirm-reset" value="reset">Reset everything</button></div>
+      </form>
+    </dialog>
+    <noscript><main class="empty-state"><h1>Let’s learn data engineering.</h1><p>This interactive course needs JavaScript. Enable it to open lessons and run the exercises in your browser.</p></main></noscript>
+  </body>
+</html>

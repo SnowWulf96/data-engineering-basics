@@ -1,0 +1,64 @@
+import { lessons, exampleInput } from '../curriculum.js';
+import { spawnSync } from 'node:child_process';
+
+const harness = `
+import json, sys, io, contextlib, tempfile, os, traceback
+payload = json.loads(sys.stdin.read())
+failed = []
+count = 0
+for lesson in payload:
+    for mode in ('example', 'solution', 'starter'):
+        code = lesson[mode]
+        namespace = {'__name__': '__main__', '__source__': code}
+        inputs = iter(lesson['example_input' if mode == 'example' else 'input'].splitlines())
+        def read_input(prompt=''):
+            print(prompt, end='')
+            return next(inputs)
+        namespace['input'] = read_input
+        old = os.getcwd()
+        with tempfile.TemporaryDirectory() as directory:
+            os.chdir(directory)
+            try:
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    exec(lesson['setup'], namespace)
+                    if lesson['language'] == 'sql':
+                        cursor = namespace['connection'].execute(code)
+                        namespace['rows'] = cursor.fetchall()
+                        print(namespace['rows'])
+                    else:
+                        exec(compile(code, 'your_code.py', 'exec'), namespace)
+                namespace['__output__'] = output.getvalue()
+                if mode != 'example':
+                    exec(compile(lesson['tests'], 'practice_check.py', 'exec'), namespace)
+                if mode == 'starter':
+                    failed.append(lesson['id'] + ': unfinished starter incorrectly passes')
+            except BaseException:
+                if mode != 'starter':
+                    failed.append(lesson['id'] + ' ' + mode + ': ' + traceback.format_exc())
+            finally:
+                connection = namespace.get('connection')
+                if connection is not None:
+                    connection.close()
+                os.chdir(old)
+        count += 1
+if failed:
+    raise AssertionError('\\n'.join(failed))
+print(str(count) + ' Python checks passed (examples, solutions, and unfinished starters).')
+`;
+const payload = lessons.map(l => ({id:l.id, example:l.example, solution:l.exercise.solution, starter:l.exercise.starter, tests:l.exercise.tests, input:l.exercise.input || '', example_input:exampleInput[l.id] || '', setup:l.setup || '', language:l.language || 'python'}));
+if (process.env.PYODIDE_MODULE) {
+  const {loadPyodide} = await import(process.env.PYODIDE_MODULE);
+  const runtime = await loadPyodide({ indexURL: new URL('./',process.env.PYODIDE_MODULE).pathname.replace(/^\/([A-Za-z]:)/,'$1') });
+  runtime.globals.set('_check_payload', JSON.stringify(payload));
+  try {
+    if (payload.some(l => l.language === 'sql')) await runtime.loadPackage('sqlite3');
+    await runtime.runPythonAsync(harness.replace('payload = json.loads(sys.stdin.read())', 'payload = json.loads(_check_payload)'));
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+} else {
+  const result = spawnSync(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c',harness], {input:JSON.stringify(payload), encoding:'utf8'});
+  if (result.error) throw result.error;
+  process.stdout.write(result.stdout);
+  process.stderr.write(result.stderr);
+  process.exitCode = result.status || 0;
+}

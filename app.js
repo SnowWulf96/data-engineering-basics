@@ -1,0 +1,272 @@
+import { course } from './course.js';
+import { modules, lessons, reference, exampleInput } from './curriculum.js';
+import { readProgress, writeProgress, emptyProgress, nextLesson } from './progress.js';
+import { PythonRunner } from './runner.js';
+
+const $ = selector => document.querySelector(selector);
+const escape = text => String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let storage;
+try { storage = localStorage; } catch { storage = {getItem: () => null, setItem: () => { throw Error(); }}; }
+let progress = readProgress(storage, lessons.map(l => l.id));
+let active = null;
+let mode = 'example';
+let busy = false;
+let renderId = 0;
+let exampleDraft = '';
+let hintCount = 0;
+let referenceQuery = '';
+const runner = new PythonRunner(state => {
+  busy = state !== 'idle';
+  if ($('#run-code')) $('#run-code').disabled = busy;
+  if ($('#check-code')) $('#check-code').disabled = busy;
+  if ($('#stop-code')) $('#stop-code').hidden = !busy;
+  if ($('#runtime-status')) $('#runtime-status').textContent = state === 'loading' ? 'Loading Python… first run takes a moment' : state === 'running' ? 'Running…' : 'Ready when you are';
+});
+
+function save() {
+  if (!writeProgress(storage, progress)) $('#storage-notice').hidden = false;
+  updateHeader();
+}
+function updateHeader() {
+  $('#header-progress').textContent = `${progress.completed.length} / ${lessons.length} complete`;
+}
+function announce(message) { $('#announcement').textContent = message; }
+function button(href, text, primary = false) { return `<a class="button ${primary ? 'primary' : ''}" href="${href}">${text}</a>`; }
+function meter() { return `<progress max="${lessons.length}" value="${progress.completed.length}" aria-label="Completed lessons">${progress.completed.length} of ${lessons.length}</progress>`; }
+function moduleRows() {
+  return modules.map((m, i) => `<a class="module-row" href="#/lesson/${m.lessons[0].id}"><span class="module-number">${String(i+1).padStart(2,'0')}</span><h3>${m.title}</h3><p>${m.tagline}</p><span class="module-count">${m.lessons.filter(l => progress.completed.includes(l.id)).length} / ${m.lessons.length} complete</span></a>`).join('');
+}
+function footer() {
+  return `<footer class="page-footer"><span>${course.title} · Learn by doing</span>${course.companion ? `<a href="${course.companion[1]}">${course.companion[0]}</a>` : ''}<a href="${course.repository}" target="_blank" rel="noreferrer">Source on GitHub</a><a href="#/progress">Your progress</a></footer>`;
+}
+function home() {
+  const next = nextLesson(lessons, progress.completed);
+  const resume = lessons.find(l => l.id === progress.last) || next || lessons[0];
+  $('#app').innerHTML = `<main id="main" class="home" tabindex="-1">
+    <section class="hero"><div><p class="eyebrow"><span class="accent">A practical beginning</span> · ${lessons.length} lessons · your own pace</p><h1>${course.headline}</h1><p class="hero-note">Learn it. Try it. Make it yours.</p></div>
+    <div class="hero-right"><p class="lead">${course.description}</p><p>${course.introduction}</p><div class="button-row">${button(`#/lesson/${resume.id}`, progress.last ? 'Continue learning' : 'Start from the beginning', true)}${button('#/playground','Just let me try it')}</div><p class="small-note">No installation. No sign-up. Your progress stays in this browser.</p></div></section>
+    <section class="preview-strip" aria-label="What learning looks like"><span class="eyebrow">${course.previewCode ? 'Follow the data' : 'Your first small win'}</span><pre><code>${course.previewCode ? escape(course.previewCode) : '<span class="code-yellow">print</span>(<span class="code-green">"I can do this."</span>)'}</code></pre><div class="preview-result"><span class="eyebrow">${course.previewCode ? 'The goal' : 'Output'}</span><span>${escape(course.previewOutput || 'I can do this.')}</span></div></section>
+    <section class="path-cards"><a href="#/learn" class="path-card"><p class="eyebrow">The guided route</p><h2>A little more<br>each lesson.</h2><p>Clear explanations, working examples, checked exercises, and a quick question to make it stick.</p><span>${modules.length} modules · ${lessons.length} lessons</span></a><a href="#/reference" class="path-card"><p class="eyebrow">When you need a reminder</p><h2>Keep the useful<br>bits close.</h2><p>A searchable cheat sheet, an open playground, and examples you can change and download.</p><span>Look it up · try it out</span></a></section>
+    <section class="curriculum-section"><div class="section-title"><h2>The course, step by step.</h2><span class="eyebrow">Start anywhere. Come back anytime.</span></div>${moduleRows()}</section>
+    <section class="bottom-callout"><p class="eyebrow">A good way to start</p><h2>One lesson.<br>One small win.</h2><p>Read it. Run it. Change something. A mistake is something you can learn from.</p>${button(`#/lesson/${lessons[0].id}`, 'Take the first step', true)}</section>
+  </main>${footer()}`;
+}
+function sidebar(current) {
+  return `<aside class="sidebar" id="lesson-sidebar"><div class="sidebar-heading"><h2 class="eyebrow">Your learning path</h2><button class="text-button mobile-close" data-action="menu">Close</button></div><label class="sr-only" for="lesson-search">Find a lesson</label><input type="search" id="lesson-search" placeholder="Find a lesson…" autocomplete="off"><nav aria-label="Lessons">${modules.map((m,i) => `<section class="nav-module"><h3><span style="color:${m.color}">${String(i+1).padStart(2,'0')}</span> ${m.title}</h3>${m.lessons.map(l => `<a class="lesson-link ${l.id === current?.id ? 'active' : ''}" href="#/lesson/${l.id}" ${l.id === current?.id ? 'aria-current="page"' : ''} data-search="${escape(`${m.title} ${l.title}`.toLowerCase())}"><span class="lesson-tick ${progress.completed.includes(l.id) ? 'done' : ''}" aria-label="${progress.completed.includes(l.id) ? 'Completed' : 'Incomplete'}">${progress.completed.includes(l.id) ? '✓' : ''}</span><span>${l.title}</span></a>`).join('')}</section>`).join('')}</nav><p class="small-note" id="lesson-search-empty" hidden>No lessons match. Try a different word.</p><a class="sidebar-progress" href="#/progress">${progress.completed.length} of ${lessons.length} lessons complete${meter()}</a></aside>`;
+}
+function editor(code, input, language = 'python') {
+  return `<section class="code-panel" aria-label="Interactive code editor"><div class="code-toolbar"><span class="file-label">${language === 'sql' ? 'practice.sql' : 'practice.py'}</span><div><button class="text-button" data-action="reset-code">Reset code</button><button class="text-button" data-action="download">Download</button></div></div><div class="editor-wrap"><pre class="line-numbers" aria-hidden="true" id="line-numbers"></pre><label class="sr-only" for="code-editor">${language === 'sql' ? 'SQL' : 'Python'} code</label><textarea id="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="100000" wrap="off">${escape(code)}</textarea></div><p class="editor-help">${language === 'sql' ? 'Run one SQL statement at a time against the lesson’s sample data.' : 'Use four spaces to indent.'} <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run.</p><details class="input-details" ${input ? 'open' : ''}><summary>Program input <span>one line for each input() call</span></summary><label class="sr-only" for="program-input">Program input</label><textarea id="program-input" rows="3" maxlength="10000" placeholder="Type input values here before running…">${escape(input)}</textarea></details><div class="run-toolbar"><div class="button-row"><button class="button primary" id="run-code" data-action="run">Run code</button>${active && mode === 'practice' ? '<button class="button" id="check-code" data-action="check">Check my work</button>' : ''}<button class="button danger" id="stop-code" data-action="stop" hidden>Stop</button></div><span id="runtime-status" class="small-note" role="status">Python loads on your first run</span></div><div class="output-heading"><h3 class="eyebrow">Output</h3><button class="text-button" data-action="clear-output">Clear</button></div><pre id="output" class="output" tabindex="0" aria-label="Program output">Your output will appear here.</pre><p id="run-feedback" class="feedback" role="status"></p><p class="runtime-note">Runs on your device with Pyodide. The first run needs an internet connection. Files are temporary and start fresh each run.</p></section>`;
+}
+function lessonPage(item) {
+  active = item;
+  progress.last = item.id;
+  save();
+  const index = lessons.indexOf(item);
+  const code = mode === 'example' ? (exampleDraft || item.example) : (progress.drafts[item.id] ?? item.exercise.starter);
+  const input = mode === 'example' ? (exampleInput[item.id] || '') : (progress.inputs[item.id] ?? item.exercise.input ?? '');
+  $('#app').innerHTML = `<div class="learning-layout">${sidebar(item)}<main id="main" class="lesson-main" tabindex="-1" style="--module-color:${item.color}"><button class="button mobile-menu" aria-controls="lesson-sidebar" aria-expanded="false" data-action="menu">Browse lessons</button><header class="lesson-heading"><p class="eyebrow"><span class="accent">${item.moduleTitle}</span><span>Lesson ${index+1} of ${lessons.length} · about ${item.minutes} min</span></p><h1>${item.title}</h1><p class="lead">${item.intro}</p></header><div class="lesson-explanation"><div class="prose">${item.paragraphs.map(p => `<p>${p}</p>`).join('')}</div><aside class="plain-terms"><p class="eyebrow">In plain terms</p><p>${item.analogy}</p></aside></div><div class="lesson-notes"><section><h2 class="eyebrow">Keep these bits</h2><ul>${item.takeaways.map(t => `<li>${escape(t)}</li>`).join('')}</ul></section><section class="watch-out"><h2 class="eyebrow">Watch out</h2><p>${escape(item.gotcha)}</p></section></div><section class="workbench"><div class="section-title"><h2>Learn it by doing.</h2><div class="mode-switch" role="group" aria-label="Example or practice"><button data-action="example" aria-pressed="${mode === 'example'}">The example</button><button data-action="practice" aria-pressed="${mode === 'practice'}">Your turn</button></div></div>${mode === 'example' ? `<p>Run this example. Change a value, run it again, and see what happens.</p><details class="trace"><summary>Walk through the example</summary><ol>${item.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol></details>` : `<p class="exercise-prompt">${escape(item.exercise.prompt)}</p><div class="help-row"><button class="text-button" data-action="hint">Give me a hint</button><button class="text-button" data-action="solution">Show a worked solution</button></div><div id="hints" class="hint-box" hidden></div><div id="solution" hidden><p class="small-note">Read it, then try writing it yourself. Your editor is unchanged.</p><pre class="solution-code"><code>${escape(item.exercise.solution)}</code></pre></div>`}${editor(code, input, item.language || 'python')}</section><section class="quiz-section"><p class="eyebrow">A quick check</p><h2>${escape(item.quiz.question)}</h2><div class="quiz-options" role="group" aria-label="Answer choices">${item.quiz.options.map((answer,i) => `<button data-answer="${i}" aria-pressed="${progress.quizzes[item.id] === i}" class="quiz-option ${progress.quizzes[item.id] === i ? (i === item.quiz.correct ? 'correct' : 'incorrect') : ''}"><span>${String.fromCharCode(65+i)}</span>${escape(answer)}</button>`).join('')}</div><p id="quiz-feedback" class="feedback" role="status">${progress.quizzes[item.id] === undefined ? '' : progress.quizzes[item.id] === item.quiz.correct ? `Correct. ${escape(item.quiz.explanation)}` : 'Try again. Revisit the explanation above.'}</p></section><section class="completion-box"><div><h2>${progress.completed.includes(item.id) ? 'A small win. Well earned.' : 'Ready for the next step?'}</h2><p id="completion-help">Pass the practice check and the quick question to complete this lesson.</p></div><button class="button primary" id="complete-lesson" data-action="complete">Complete lesson</button></section><nav class="lesson-bottom" aria-label="Lesson navigation">${index ? button(`#/lesson/${lessons[index-1].id}`,'Previous lesson') : '<span>Start here. You have got this.</span>'}${index < lessons.length-1 ? button(`#/lesson/${lessons[index+1].id}`, 'Next lesson') : button('#/progress','See your progress')}</nav></main></div>`;
+  updateLines();
+  updateCompletion();
+}
+function playground() {
+  $('#app').innerHTML = `<main id="main" class="content-page playground" tabindex="-1"><header class="page-heading"><p class="eyebrow">A space to experiment</p><h1>What will you make?</h1><p class="lead">Try an idea. Break something. Start again. This is your Python playground.</p></header><div class="playground-tips"><span>Try a greeting</span><span>Build a calculator</span><span>Sort a list</span><a href="#/reference">Find a code example</a></div>${editor(progress.sandbox, progress.sandboxInput)}<p class="small-note">Code is saved in this browser. Download a .py file to keep a copy. Imports that need extra packages or access to local files are outside this beginner runner.</p></main>${footer()}`;
+  updateLines();
+}
+function referencePage() {
+  $('#app').innerHTML = `<main id="main" class="content-page" tabindex="-1"><header class="page-heading"><p class="eyebrow">A reminder, whenever you need one</p><h1>The useful bits.</h1><p class="lead">You do not need to memorise it all. Keep a few good examples close.</p></header><label for="reference-search" class="search-label">Find a topic or a piece of syntax</label><input id="reference-search" type="search" placeholder="Try lists, return, JSON…" value="${escape(referenceQuery)}"><p id="reference-count" class="small-note" role="status"></p><div class="reference-grid" id="reference-grid"></div><section class="resources"><h2>Go a little further.</h2><p>Official documentation to come back to as you grow.</p><div class="button-row">${course.resources.map(([label,url]) => `<a class="button" href="${url}" target="_blank" rel="noreferrer">${label}</a>`).join('')}</div></section></main>${footer()}`;
+  filterReference(referenceQuery);
+}
+function filterReference(query) {
+  const items = reference.filter(r => `${r.title} ${r.topic} ${r.code} ${r.note}`.toLowerCase().includes(query.toLowerCase()));
+  $('#reference-count').textContent = `${items.length} examples`;
+  $('#reference-grid').innerHTML = items.length ? items.map(r => `<article class="reference-card"><p class="eyebrow">${r.topic}</p><h2>${r.title}</h2><pre><code>${escape(r.code)}</code></pre><p>${escape(r.note)}</p><div class="button-row"><button class="text-button" data-try="${reference.indexOf(r)}">Try in playground</button><a class="text-button" href="#/lesson/${r.lesson}">Open lesson</a></div></article>`).join('') : '<p class="empty-state">No matches. Try a shorter search or a different topic.</p>';
+}
+function progressPage() {
+  const next = nextLesson(lessons, progress.completed);
+  const percent = Math.round(progress.completed.length / lessons.length * 100);
+  $('#app').innerHTML = `<main id="main" class="content-page progress-page" tabindex="-1"><header class="page-heading"><p class="eyebrow">Your learning, at your pace</p><h1>${next ? 'Look how far<br>you can go.' : 'Look what<br>you can do.'}</h1><p class="lead">${next ? 'Every completed exercise is another small skill you can use. There is no deadline here.' : course.finish}</p></header><section class="progress-overview"><strong>${percent}<span>%</span></strong><div><h2>${progress.completed.length} of ${lessons.length} lessons complete</h2>${meter()}<p class="small-note">A lesson is complete after its practice check and quick question.</p></div></section><div class="button-row">${button(next ? `#/lesson/${next.id}` : '#/playground', next ? 'Keep learning' : 'Make something of your own', true)}${button('#/reference','Open cheat sheet')}</div><section class="progress-modules">${modules.map(m => `<section><div class="section-title"><h2>${m.title}</h2><span class="small-note">${m.lessons.filter(l => progress.completed.includes(l.id)).length} / ${m.lessons.length}</span></div><ul>${m.lessons.map(l => `<li><a href="#/lesson/${l.id}"><span class="lesson-tick ${progress.completed.includes(l.id) ? 'done' : ''}">${progress.completed.includes(l.id) ? '✓' : ''}</span>${l.title}<span class="small-note">${progress.completed.includes(l.id) ? 'Complete' : 'To explore'}</span></a></li>`).join('')}</ul></section>`).join('')}</section><section class="reset-section"><h2>A fresh start</h2><p>Your progress and practice code stay on this browser. They do not sync across devices. Clearing browser storage will remove them.</p><button class="button" data-action="reset-progress">Reset progress and saved code</button></section></main>${footer()}`;
+}
+function route() {
+  renderId++;
+  runner.stop();
+  active = null;
+  const path = location.hash.replace(/^#\/?/, '');
+  document.body.classList.remove('menu-open');
+  for (const link of document.querySelectorAll('[data-nav]')) {
+    const selected = (path.startsWith('lesson/') || path === 'learn') ? link.dataset.nav === 'learn' : path === link.dataset.nav;
+    if (selected) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
+  }
+  if (!path) home();
+  else if (path === 'learn') { location.replace(`#/lesson/${progress.last || lessons[0].id}`); return; }
+  else if (path.startsWith('lesson/')) {
+    const item = lessons.find(l => l.id === path.slice(7));
+    if (!item) { notFound(); return; }
+    mode = 'example'; exampleDraft = ''; hintCount = 0;
+    lessonPage(item);
+  } else if (path === 'playground') playground();
+  else if (path === 'reference') referencePage();
+  else if (path === 'progress') progressPage();
+  else { notFound(); return; }
+  document.title = `${active ? active.title : path === 'playground' ? 'Playground' : path === 'reference' ? 'Cheat sheet' : path === 'progress' ? 'Your progress' : 'Learn by doing'} | ${course.title}`;
+  window.scrollTo(0,0);
+  $('#main')?.focus({preventScroll:true});
+}
+function notFound() {
+  document.title = `Page not found | ${course.title}`;
+  $('#app').innerHTML = `<main id="main" class="content-page" tabindex="-1"><h1>Let’s find your place.</h1><p>That lesson or page does not exist.</p>${button('#/learn','Open the course',true)}</main>`;
+  $('#main').focus();
+}
+function updateLines() {
+  if ($('#line-numbers')) $('#line-numbers').textContent = $('#code-editor').value.split('\n').map((_,i) => i+1).join('\n');
+  if (!busy && runner.ready && $('#runtime-status')) $('#runtime-status').textContent = 'Ready when you are';
+}
+function persistEditor() {
+  if (!$('#code-editor')) return;
+  if (active) {
+    if (mode === 'example') exampleDraft = $('#code-editor').value;
+    else {
+      progress.drafts[active.id] = $('#code-editor').value;
+      progress.inputs[active.id] = $('#program-input').value;
+      progress.passed = progress.passed.filter(id => id !== active.id);
+    }
+    updateCompletion();
+  } else { progress.sandbox = $('#code-editor').value; progress.sandboxInput = $('#program-input').value; }
+  save();
+}
+function updateCompletion() {
+  if (!active || !$('#complete-lesson')) return;
+  const done = progress.completed.includes(active.id);
+  const passed = progress.passed.includes(active.id);
+  const answered = progress.quizzes[active.id] === active.quiz.correct;
+  $('#complete-lesson').disabled = done || !passed || !answered;
+  $('#complete-lesson').textContent = done ? 'Lesson completed ✓' : 'Complete lesson';
+  $('#completion-help').textContent = done ? 'You can revisit this lesson whenever you like.' : !passed ? 'Open Your turn, then pass Check my work and answer the quick question.' : !answered ? 'Practice passed. Answer the quick question to finish.' : 'Practice passed. Question answered. Make it official.';
+}
+async function execute(check) {
+  if (busy) return;
+  const id = renderId;
+  const item = active;
+  const checking = check && item && mode === 'practice';
+  const code = $('#code-editor').value;
+  const input = $('#program-input').value;
+  $('#output').textContent = 'Starting…';
+  $('#run-feedback').textContent = '';
+  $('#run-feedback').className = 'feedback';
+  try {
+    const result = await runner.run(code, input, checking ? item.exercise.tests : '', item?.setup || '', item?.language || 'python');
+    if (id !== renderId) return;
+    $('#output').textContent = (result.output || (result.error ? '' : '(No output. Use print() to display a value.)')) + (result.truncated ? '\n[Output shortened to 12,000 characters.]' : '') + (result.error ? `\n${result.error}` : '');
+    $('#output').classList.toggle('output-error', Boolean(result.error));
+    if (result.error) {
+      $('#run-feedback').textContent = result.error.includes('EOFError') ? 'Your program asked for more input. Add one line per input() call in Program input, then run again.' : 'Read the last line of the error first, then check the line it mentions. You can edit and try again.';
+    } else if (checking) {
+      if ($('#code-editor').value !== code || $('#program-input').value !== input) {
+        progress.passed = progress.passed.filter(value => value !== item.id);
+        $('#run-feedback').textContent = 'Your code or input changed during this run. Check the current version again.';
+        save(); updateCompletion(); return;
+      }
+      if (result.passed) {
+        if (!progress.passed.includes(item.id)) progress.passed.push(item.id);
+        $('#run-feedback').textContent = 'Practice passed. Your code meets this exercise’s checks.';
+        $('#run-feedback').classList.add('success');
+      } else {
+        progress.passed = progress.passed.filter(value => value !== item.id);
+        const message = result.checkError?.split('\n').filter(Boolean).at(-1) || 'Check the exercise instructions and try again.';
+        $('#run-feedback').textContent = `Not quite yet. ${message.replace(/^AssertionError: /, '')}`;
+      }
+      save(); updateCompletion();
+    } else $('#run-feedback').textContent = 'Program finished. Change something and try it again.';
+  } catch (error) {
+    if (id === renderId) { $('#output').textContent = error.message; $('#run-feedback').textContent = 'Your code is still here. Edit it or try running again.'; }
+  }
+}
+document.addEventListener('input', event => {
+  if (event.target.id === 'code-editor' || event.target.id === 'program-input') { persistEditor(); updateLines(); }
+  if (event.target.id === 'reference-search') { referenceQuery = event.target.value; filterReference(referenceQuery); }
+  if (event.target.id === 'lesson-search') {
+    const query = event.target.value.toLowerCase();
+    for (const link of document.querySelectorAll('[data-search]')) link.hidden = !link.dataset.search.includes(query);
+    for (const group of document.querySelectorAll('.nav-module')) group.hidden = ![...group.querySelectorAll('.lesson-link')].some(link => !link.hidden);
+    $('#lesson-search-empty').hidden = [...document.querySelectorAll('.lesson-link')].some(link => !link.hidden);
+  }
+});
+document.addEventListener('scroll', event => {
+  if (event.target.id === 'code-editor') $('#line-numbers').scrollTop = event.target.scrollTop;
+}, true);
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && $('#code-editor')) { event.preventDefault(); execute(false); }
+  if (event.key === 'Escape' && document.body.classList.contains('menu-open')) {
+    document.body.classList.remove('menu-open');
+    $('.mobile-menu')?.setAttribute('aria-expanded','false');
+    $('.mobile-menu')?.focus();
+  }
+});
+document.addEventListener('click', async event => {
+  if (event.target.closest('.skip-link')) { event.preventDefault(); $('#main')?.focus(); return; }
+  const answer = event.target.closest('[data-answer]');
+  if (answer && active) {
+    const chosen = Number(answer.dataset.answer);
+    progress.quizzes[active.id] = chosen;
+    save();
+    for (const option of document.querySelectorAll('[data-answer]')) {
+      const selected = Number(option.dataset.answer) === chosen;
+      option.setAttribute('aria-pressed', String(selected));
+      option.classList.toggle('correct', selected && chosen === active.quiz.correct);
+      option.classList.toggle('incorrect', selected && chosen !== active.quiz.correct);
+    }
+    $('#quiz-feedback').textContent = chosen === active.quiz.correct ? `Correct. ${active.quiz.explanation}` : 'Try again. Revisit the explanation above.';
+    updateCompletion();
+    return;
+  }
+  const tryButton = event.target.closest('[data-try]');
+  if (tryButton) { const item = reference[Number(tryButton.dataset.try)]; progress.sandbox = item.playgroundCode || item.code; progress.sandboxInput = item.input || ''; save(); location.hash = '/playground'; return; }
+  const action = event.target.closest('[data-action]')?.dataset.action;
+  if (!action) return;
+  if (action === 'run' || action === 'check') { await execute(action === 'check'); return; }
+  if (action === 'stop') { runner.stop(); return; }
+  if (action === 'menu') {
+    const open = document.body.classList.toggle('menu-open');
+    $('.mobile-menu').setAttribute('aria-expanded',String(open));
+    (open ? $('#lesson-search') : $('.mobile-menu')).focus(); return;
+  }
+  if (action === 'example' || action === 'practice') {
+    if (mode === action || busy) return;
+    if (mode === 'example') exampleDraft = $('#code-editor').value;
+    mode = action; hintCount = 0;
+    const scroll = window.scrollY; lessonPage(active); window.scrollTo(0,scroll);
+    $(`[data-action="${action}"]`).focus({preventScroll:true}); return;
+  }
+  if (action === 'reset-code') {
+    if (busy) runner.stop();
+    $('#code-editor').value = active ? mode === 'example' ? active.example : active.exercise.starter : emptyProgress().sandbox;
+    $('#program-input').value = active ? mode === 'example' ? exampleInput[active.id] || '' : active.exercise.input || '' : '';
+    persistEditor(); updateLines(); $('#output').textContent = 'Code reset. Ready for a fresh start.'; $('#run-feedback').textContent = ''; return;
+  }
+  if (action === 'download') {
+    const url = URL.createObjectURL(new Blob([$('#code-editor').value], {type:'text/plain'}));
+    const link = document.createElement('a'); link.href = url; link.download = `${active?.id || 'my-python-program'}.${active?.language === 'sql' ? 'sql' : 'py'}`; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000); announce('Code downloaded.'); return;
+  }
+  if (action === 'clear-output') { $('#output').textContent = 'Output cleared.'; $('#output').classList.remove('output-error'); $('#run-feedback').textContent = ''; return; }
+  if (action === 'hint') { hintCount = Math.min(hintCount+1, active.exercise.hints.length); $('#hints').hidden = false; $('#hints').innerHTML = active.exercise.hints.slice(0,hintCount).map(h => `<p>${escape(h)}</p>`).join(''); return; }
+  if (action === 'solution') { $('#solution').hidden = !$('#solution').hidden; return; }
+  if (action === 'complete' && active && progress.passed.includes(active.id) && progress.quizzes[active.id] === active.quiz.correct) {
+    if (!progress.completed.includes(active.id)) progress.completed.push(active.id);
+    save(); announce('Lesson completed.');
+    $('.completion-box h2').textContent = 'A small win. Well earned.';
+    const tick = document.querySelector('.lesson-link.active .lesson-tick');
+    tick.classList.add('done'); tick.textContent = '✓'; tick.setAttribute('aria-label','Completed');
+    $('.sidebar-progress').innerHTML = `${progress.completed.length} of ${lessons.length} lessons complete${meter()}`;
+    updateCompletion(); return;
+  }
+  if (action === 'reset-progress') $('#reset-dialog').showModal();
+});
+$('#reset-dialog').addEventListener('close', () => {
+  if ($('#reset-dialog').returnValue === 'reset') { progress = emptyProgress(); save(); route(); announce('Progress and saved code reset.'); }
+});
+window.addEventListener('hashchange', route);
+window.addEventListener('beforeunload', () => { runner.stop(); });
+$('.brand').innerHTML = `<span class="brand-mark" aria-hidden="true">${course.mark}</span> ${course.title}`;
+$('.brand').setAttribute('aria-label', `${course.title} home`);
+updateHeader();
+save();
+route();
