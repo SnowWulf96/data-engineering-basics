@@ -1,0 +1,10 @@
+{
+  "slug": "data-engineering-basics",
+  "lessons": 32,
+  "modules": 10,
+  "nodeTests": 7,
+  "executionChecks": 125,
+  "sourceHash": "c82cdc31151e0c911add4a246084c557182bfb57d2dfbf6653b9ab93c40aca32",
+  "status": "passed",
+  "runtime": "Pyodide 0.27.7"
+}

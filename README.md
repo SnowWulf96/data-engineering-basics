@@ -1,5 +1,7 @@
 # Data Engineering Basics
 
+[Explore every course in the learning hub](https://snowwulf96.github.io/data-learning-hub/).
+
 **Learn here: https://snowwulf96.github.io/data-engineering-basics/**
 
 A vendor-neutral beginner course with 32 lessons in ten modules:
