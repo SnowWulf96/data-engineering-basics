@@ -2,9 +2,22 @@
   "slug": "data-engineering-basics",
   "lessons": 32,
   "modules": 10,
-  "nodeTests": 7,
+  "nodeTests": 10,
   "executionChecks": 125,
   "sourceHash": "c82cdc31151e0c911add4a246084c557182bfb57d2dfbf6653b9ab93c40aca32",
+  "fileHashes": {
+    "app.js": "908a3567fef54c0c05a7bdeff5ff715f4bf6f8f50d14c01be2b1490f127562a2",
+    "architecture-lessons.js": "9d627cd260eb67ea00487b9547e88cc9d0342fc14ff042f839eae619656088c6",
+    "concepts.js": "4b24425cff820c028175be3132ae2cbdaeffc9742ee421854a52311af3e0030c",
+    "course.js": "817321f9ca252280586cb9dc7e9efe5e84dd3d50ba7ab9a8737b4ab62bfb6f9a",
+    "curriculum.js": "c82cdc31151e0c911add4a246084c557182bfb57d2dfbf6653b9ab93c40aca32",
+    "index.html": "db44948ad435e20dc1c5acc3b91fd7b7adef5f107eb5bd3264a8e7763c7990ee",
+    "learning-notes.js": "00eca98d01c1537a8068a5066de51435368c535c5f468567900ca26604cf4615",
+    "progress.js": "a3f350951ce73f2e0675654fb5562cee84be7bf38635f8633d46b43530c37721",
+    "python-worker.js": "a43d1a128b6167acf4d105b3d599e91b490938a05728721c12a6979648cd9929",
+    "runner.js": "2b610c2105791262066fe0cfcb54d2020a8708065a77cf419fd78c7a1cf6b276",
+    "styles.css": "72ed7e6a05e433e9bf8ecd75c5dc3619a0c8fc9abd16e81d24485024a6366520"
+  },
   "status": "passed",
   "runtime": "Pyodide 0.27.7"
 }

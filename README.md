@@ -17,6 +17,8 @@ A vendor-neutral beginner course with 32 lessons in ten modules:
 9. Storage, partitions, streaming, governance, lineage, and recovery.
 10. A three-part shop pipeline: versioned ingestion, a daily revenue mart, and a publication gate.
 
+Twenty optional concept guides explain unfamiliar terms using course examples and official documentation. Guide links return to the lesson without losing edited code or output. Related techniques stay grouped around useful tasks.
+
 Every lesson includes runnable examples, a checked exercise, hints, a worked solution, and a quiz. The course also includes a playground, searchable reference, downloadable code, and browser-local progress. Start with [Python Basics](https://snowwulf96.github.io/python-basics/) if Python lists, dictionaries, loops, and functions are new to you.
 
 ## How the exercises work
